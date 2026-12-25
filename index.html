@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attendance Tracker</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<meta name="theme-color" content="#1f4e5f">
+<style>
+:root{--bg:#f3f7f6;--card:#fff;--text:#16282e;--main:#1f4e5f;--ok:#1d7a4f;--low:#b3372f;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#10191d;--card:#1b282e;--text:#e8f1f0;--main:#2f7186;--ok:#6fd3a0;--low:#ff8d84;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:480px;padding:16px;font-family:system-ui,sans-serif;background:var(--bg);color:var(--text)}
+input,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid var(--main)}
+input{background:var(--card);color:var(--text)}
+button{background:var(--main);color:#fff;cursor:pointer}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+form input{flex:1;min-width:0}
+.subject{background:var(--card);border-radius:12px;padding:14px;margin-top:12px}
+.subject h2{margin:0;font-size:1.1rem;overflow-wrap:anywhere}
+.percent{font-size:2rem;font-weight:700;margin:6px 0 0}
+.ok{color:var(--ok)}.low{color:var(--low)}
+.plain{background:none;color:var(--text)}
+</style>
+</head>
+<body>
+<h1>Attendance Tracker</h1>
+<p><label>Target % <input id="target" type="number" min="1" max="99" value="75"></label></p>
+<form id="form" class="row">
+  <input id="name" placeholder="Subject name" aria-label="Subject name" required>
+  <button>Add subject</button>
+</form>
+<div id="list"></div>
+
+<script>
+const KEY = "attendance";
+let data = { target: 75, subjects: [] };
+try { data = JSON.parse(localStorage.getItem(KEY)) || data; } catch (e) {}
+
+const list = document.getElementById("list");
+const targetBox = document.getElementById("target");
+targetBox.value = data.target;
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+}
+
+function advice(present, total) {
+  const t = data.target;
+  if (total === 0) return "Mark your first class.";
+  if (present * 100 >= t * total) {
+    const skip = Math.floor((present * 100 - t * total) / t);
+    return skip > 0 ? "You can miss " + skip + " more class(es)." : "Don't miss the next class.";
+  }
+  const need = Math.ceil((t * total - 100 * present) / (100 - t));
+  return "Attend the next " + need + " class(es) to reach " + t + "%.";
+}
+
+function button(text, action, plain) {
+  const b = document.createElement("button");
+  b.textContent = text;
+  if (plain) b.className = "plain";
+  b.onclick = () => { action(); save(); render(); };
+  return b;
+}
+
+function add(parent, tag, text, cls) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  if (cls) el.className = cls;
+  parent.appendChild(el);
+  return el;
+}
+
+function render() {
+  list.textContent = "";
+  if (!data.subjects.length) add(list, "p", "Add your first subject to start.");
+  data.subjects.forEach((s, i) => {
+    const card = add(list, "div", "", "subject");
+    const ratio = s.total ? s.present * 100 / s.total : 0;
+    const colour = !s.total ? "" : ratio >= data.target ? "ok" : "low";
+    add(card, "h2", s.name);
+    add(card, "p", s.total ? ratio.toFixed(1) + "%" : "No classes yet", "percent " + colour);
+    add(card, "p", s.present + " of " + s.total + " classes attended. " + advice(s.present, s.total));
+    const row = add(card, "div", "", "row");
+    const mark = here => {
+      s.history.push(here);
+      s.total++;
+      if (here) s.present++;
+    };
+    row.append(
+      button("Present", () => mark(true)),
+      button("Absent", () => mark(false)),
+      button("Undo", () => {
+        if (!s.history.length) return;
+        s.total--;
+        if (s.history.pop()) s.present--;
+      }, true),
+      button("Delete", () => {
+        if (confirm("Delete " + s.name + "?")) data.subjects.splice(i, 1);
+      }, true)
+    );
+  });
+}
+
+document.getElementById("form").onsubmit = e => {
+  e.preventDefault();
+  const box = document.getElementById("name");
+  const name = box.value.trim();
+  if (!name) return;
+  data.subjects.push({ name: name, present: 0, total: 0, history: [] });
+  box.value = "";
+  save();
+  render();
+};
+
+targetBox.onchange = () => {
+  const t = Number(targetBox.value);
+  if (t >= 1 && t <= 99) data.target = t;
+  targetBox.value = data.target;
+  save();
+  render();
+};
+
+render();
+</script>
+</body>
+</html>
